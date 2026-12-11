@@ -1,0 +1,40 @@
+# Builds the image, runs the tests inside it, and publishes it to the
+# GitHub Container Registry when a version tag (e.g. v1.0.0) is pushed.
+name: Publish image to GHCR
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-test-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -t penguins-etl:ci .
+
+      - name: Run tests inside the container
+        run: docker run --rm penguins-etl:ci pytest
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tag and push
+        run: |
+          IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/penguins-etl
+          TAG=${GITHUB_REF_NAME}
+          docker tag penguins-etl:ci $IMAGE:$TAG
+          docker tag penguins-etl:ci $IMAGE:latest
+          docker push $IMAGE:$TAG
+          docker push $IMAGE:latest
